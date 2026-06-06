@@ -10,7 +10,7 @@ See [FAQ.md](FAQ.md).
 
 1. Build the JAR: `./gradlew shadowJar`, produces `build/libs/mcdev-mcp.jar` as output
 2. Add it as a local MCP server to your favorite agentic harness using a command like
-   `java -Xmx32M -jar <path-to-jar>`.
+   `java -Xms16M -Xmx512M -jar <path-to-jar>`.
 3. If your harness has a permissions system, whitelist reading from `/tmp/mcdev-mcp` folder and all tools from mcdev-mcp to
    avoid nuisance permission prompts. For Claude Code, this can be done with a block like the following in `~/.claude/settings.json`:
    ```json
