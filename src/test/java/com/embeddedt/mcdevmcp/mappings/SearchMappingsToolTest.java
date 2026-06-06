@@ -1,7 +1,6 @@
-package com.embeddedt.mcdevmcp.linkie;
+package com.embeddedt.mcdevmcp.mappings;
 
 import com.embeddedt.mcdevmcp.jsonrpc.ToolDefinition;
-import com.embeddedt.mcdevmcp.mappings.SearchMappingsTool;
 import com.embeddedt.mcdevmcp.tool.AbstractToolTest;
 import org.junit.jupiter.api.Test;
 
