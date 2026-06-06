@@ -14,14 +14,14 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: 'maven'
+          cache: 'gradle'
 
       - name: Build
-        run: mvn package -DskipTests
+        run: ./gradlew shadowJar
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: mcdev-mcp
-          path: target/mcdev-mcp-*.jar
+          path: build/libs/mcdev-mcp.jar
           if-no-files-found: error
