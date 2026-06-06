@@ -53,5 +53,4 @@ This means I can introduce utilities like a mapping tool in the future without n
 the MCP server.
 
 The MCP server doesn't need to be fast (heavy lifting like decompilation is done in an ephemeral JVM process
-to keep the main server process lightweight) and uses very little runtime reflection, which makes it a natural candidate for
-GraalVM's native compiler. The resulting binary starts nearly instantly and uses very little RAM (20MB on fresh launch). 
+to keep the main server process lightweight) and uses very little RAM.

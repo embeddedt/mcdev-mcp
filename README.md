@@ -8,11 +8,9 @@ See [FAQ.md](FAQ.md).
 
 ## Setup
 
-1. Build either a native binary or a JAR:
-    - Native (requires GraalVM installed): `./mvnw -Pnative package`, produces `target/mcdev-mcp` as output
-    - Standard: `./mvnw package`, produces JAR file in `target/` as output
-2. Add the appropriate command as a local MCP server to your favorite agentic harness. For the standard JAR, you will
-   want to use a command like `java -Xmx32M -jar <path-to-jar>`; for the native binary you can just use it directly.
+1. Build the JAR: `./gradlew shadowJar`, produces `build/libs/mcdev-mcp.jar` as output
+2. Add it as a local MCP server to your favorite agentic harness using a command like
+   `java -Xmx32M -jar <path-to-jar>`.
 3. If your harness has a permissions system, whitelist reading from `/tmp/mcdev-mcp` folder and all tools from mcdev-mcp to
    avoid nuisance permission prompts. For Claude Code, this can be done with a block like the following in `~/.claude/settings.json`:
    ```json
