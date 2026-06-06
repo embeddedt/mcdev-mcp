@@ -29,6 +29,12 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
+### Gradle ###
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+gradle-app.setting
+local.properties
+
 ### VS Code ###
 .vscode/
 

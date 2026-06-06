@@ -1,14 +1,101 @@
 package com.embeddedt.mcdevmcp.jsonrpc;
 
+import com.embeddedt.mcdevmcp.external.ExternalToolException;
 import dev.nolij.zson.ZsonValue;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 
-public record ToolDefinition(
+public record ToolDefinition<T>(
         String name,
         String description,
         Map<String, ZsonValue> inputSchema,
-        Function<Map<String, ZsonValue>, CompletableFuture<ToolCallResult>> handler
-) {}
+        Class<T> paramClass,
+        Function<T, CompletableFuture<ToolCallResult>> toolHandler
+) {
+    /**
+     * Deserialize a ZSON arguments map into a record instance of {@code paramClass}.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <T> T deserialize(Map<String, ?> args, Class<T> paramClass) {
+        RecordComponent[] components = paramClass.getRecordComponents();
+        Object[] values = new Object[components.length];
+
+        for (int i = 0; i < components.length; i++) {
+            RecordComponent comp = components[i];
+            Object entry = args.get(comp.getName());
+            Object raw;
+            if (entry instanceof ZsonValue zv) {
+                raw = zv.value;
+            } else {
+                raw = entry;
+            }
+
+            if (raw == null) {
+                throw new IllegalArgumentException("Required argument '" + comp.getName() + "' is missing");
+            }
+
+            Class<?> targetType = comp.getType();
+            if (targetType.isEnum() && raw instanceof String s) {
+                Class<Enum> enumClass = (Class<Enum>) targetType;
+                raw = Arrays.stream(enumClass.getEnumConstants())
+                        .filter(e -> e.toString().equals(s))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown value: " + s + " for " + enumClass.getSimpleName()));
+            }
+            values[i] = raw;
+        }
+
+        Class<?>[] paramTypes = Arrays.stream(components)
+                .map(RecordComponent::getType)
+                .toArray(Class<?>[]::new);
+        try {
+            return paramClass.getDeclaredConstructor(paramTypes).newInstance(values);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to instantiate " + paramClass.getSimpleName(), e);
+        }
+    }
+
+    public CompletableFuture<ToolCallResult> execute(T params) {
+        CompletableFuture<ToolCallResult> cf;
+        try {
+            cf = toolHandler.apply(params);
+        } catch (Exception e) {
+            cf = CompletableFuture.failedFuture(e);
+        }
+        return cf.exceptionally(error -> {
+            Throwable cause = (error instanceof CompletionException && error.getCause() != null)
+                    ? error.getCause() : error;
+            if (cause instanceof ExternalToolException externalToolException) {
+                return ToolCallResult.error(
+                        "# standard output\n\n" + externalToolException.getStandardOutput()
+                                + "# standard error\n\n" + externalToolException.getStandardError());
+            } else {
+                StringWriter sw = new StringWriter();
+                try (PrintWriter pw = new PrintWriter(sw)) {
+                    cause.printStackTrace(pw);
+                }
+                return ToolCallResult.error("Tool call failed: " + sw);
+            }
+        });
+    }
+
+    public CompletableFuture<ToolCallResult> execute(Map<String, ?> args) {
+        try {
+            T params = deserialize(args, paramClass);
+            return execute(params);
+        } catch (Exception e) {
+            StringWriter sw = new StringWriter();
+            try (PrintWriter pw = new PrintWriter(sw)) {
+                e.printStackTrace(pw);
+            }
+            return CompletableFuture.completedFuture(ToolCallResult.error("Tool arg deserialization failed: " + sw.toString()));
+        }
+    }
+}

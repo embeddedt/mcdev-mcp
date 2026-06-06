@@ -30,7 +30,9 @@ public class ToolBuilder {
 
         for (RecordComponent comp : components) {
             properties.put(comp.getName(), new ZsonValue(typeSchema(comp.getType())));
-            required.add(comp.getName());
+            if (!comp.isAnnotationPresent(Optional.class)) {
+                required.add(comp.getName());
+            }
         }
 
         return Zson.object(
@@ -51,7 +53,7 @@ public class ToolBuilder {
         } else if (type.isEnum()) {
             List<Object> enumValues = new ArrayList<>();
             for (Object c : type.getEnumConstants()) {
-                enumValues.add(((Enum<?>) c).name());
+                enumValues.add(c.toString());
             }
             return Zson.object(
                     Zson.entry("type", "string"),
@@ -64,60 +66,11 @@ public class ToolBuilder {
         }
     }
 
-    /**
-     * Deserialize a ZSON arguments map into a record instance of {@code paramClass}.
-     */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static <T> T deserialize(Map<String, ZsonValue> args, Class<T> paramClass) {
-        RecordComponent[] components = paramClass.getRecordComponents();
-        Object[] values = new Object[components.length];
-
-        for (int i = 0; i < components.length; i++) {
-            RecordComponent comp = components[i];
-            ZsonValue entry = args.get(comp.getName());
-            Object raw = entry != null ? entry.value : null;
-
-            Class<?> targetType = comp.getType();
-            if (targetType.isEnum() && raw instanceof String s) {
-                raw = Enum.valueOf((Class<Enum>) targetType, s);
-            }
-            values[i] = raw;
-        }
-
-        Class<?>[] paramTypes = Arrays.stream(components)
-                .map(RecordComponent::getType)
-                .toArray(Class<?>[]::new);
-        try {
-            return paramClass.getDeclaredConstructor(paramTypes).newInstance(values);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to instantiate " + paramClass.getSimpleName(), e);
-        }
-    }
-
-    public static <T> ToolDefinition tool(String name, String description,
+    public static <T> ToolDefinition<T> tool(String name, String description,
                                           Class<T> paramClass,
                                           Function<T, CompletableFuture<ToolCallResult>> toolHandler) {
         Map<String, ZsonValue> schema = buildSchema(paramClass);
 
-        Function<Map<String, ZsonValue>, CompletableFuture<ToolCallResult>> handler = args -> {
-            try {
-                T params = deserialize(args, paramClass);
-                return toolHandler.apply(params).exceptionally(error -> {
-                    Throwable cause = (error instanceof java.util.concurrent.CompletionException && error.getCause() != null)
-                            ? error.getCause() : error;
-                    if (cause instanceof ExternalToolException externalToolException) {
-                        return ToolCallResult.error(
-                                "# standard output\n\n" + externalToolException.getStandardOutput()
-                                + "# standard error\n\n" + externalToolException.getStandardError());
-                    } else {
-                        return ToolCallResult.error("Tool call failed: " + cause);
-                    }
-                });
-            } catch (Exception e) {
-                return CompletableFuture.completedFuture(ToolCallResult.error("Tool call failed: " + e));
-            }
-        };
-
-        return new ToolDefinition(name, description, schema, handler);
+        return new ToolDefinition<>(name, description, schema, paramClass, toolHandler);
     }
 }

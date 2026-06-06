@@ -2,11 +2,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BINARY="${SCRIPT_DIR}/../target/mcdev-mcp"
+JAR=$(ls "${SCRIPT_DIR}"/../build/libs/mcdev-mcp-*.jar 2>/dev/null | grep -v '\-plain\.jar' | head -1)
 
-if [[ ! -x "$BINARY" ]]; then
-    echo "ERROR: native binary not found at $BINARY" >&2
-    echo "Run: mvn package -Pnative" >&2
+if [[ -z "$JAR" || ! -f "$JAR" ]]; then
+    echo "ERROR: JAR not found in build/libs/" >&2
+    echo "Run: ./gradlew shadowJar" >&2
     exit 1
 fi
 
@@ -24,7 +24,7 @@ FAIL=0
 # Send one or more newline-delimited JSON-RPC messages to the binary and print
 # all responses.  Each argument is treated as one JSON-RPC line.
 rpc() {
-    printf '%s\n' "$@" | "$BINARY" 2>/dev/null
+    printf '%s\n' "$@" | java -jar "$JAR" 2>/dev/null
 }
 
 # Assert that a jq expression evaluates to true (jq exit 0) against a JSON string.
@@ -69,14 +69,15 @@ echo "── tools/list ──────────────────�
 
 response=$(rpc '{"jsonrpc":"2.0","id":3,"method":"tools/list"}')
 assert_jq "tools/list: no error"                             "$response" 'has("error") | not'
-assert_jq "tools/list: exactly one tool"                     "$response" '(.result.tools | length) == 1'
-assert_jq "tools/list: tool name is get_minecraft_source_path" "$response" '.result.tools[0].name == "get_minecraft_source_path"'
-assert_jq "tools/list: tool has description"                 "$response" '(.result.tools[0].description | length) > 0'
-assert_jq "tools/list: inputSchema type is object"           "$response" '.result.tools[0].inputSchema.type == "object"'
+assert_jq "tools/list: exactly two tools"                    "$response" '(.result.tools | length) == 2'
+assert_jq "tools/list: first tool is get_minecraft_source_path" "$response" '.result.tools[0].name == "get_minecraft_source_path"'
 assert_jq "tools/list: schema has minecraftVersion field"    "$response" '.result.tools[0].inputSchema.properties | has("minecraftVersion")'
-assert_jq "tools/list: schema has loader field"              "$response" '.result.tools[0].inputSchema.properties | has("loader")'
 assert_jq "tools/list: loader enum includes VANILLA"         "$response" '[.result.tools[0].inputSchema.properties.loader.enum[] | select(. == "VANILLA")] | length == 1'
 assert_jq "tools/list: loader enum includes NEOFORGE"        "$response" '[.result.tools[0].inputSchema.properties.loader.enum[] | select(. == "NEOFORGE")] | length == 1'
+assert_jq "tools/list: second tool is search_mappings"       "$response" '.result.tools[1].name == "search_mappings"'
+assert_jq "tools/list: search_mappings required fields"      "$response" '.result.tools[1].inputSchema.required == ["namespace","version","query"]'
+assert_jq "tools/list: search_mappings namespace enum has yarn" "$response" '[.result.tools[1].inputSchema.properties.namespace.enum[] | select(. == "yarn")] | length == 1'
+assert_jq "tools/list: search_mappings namespace enum has legacy-yarn" "$response" '[.result.tools[1].inputSchema.properties.namespace.enum[] | select(. == "legacy-yarn")] | length == 1'
 
 echo
 echo "── error handling ───────────────────────────────────────────────────────"

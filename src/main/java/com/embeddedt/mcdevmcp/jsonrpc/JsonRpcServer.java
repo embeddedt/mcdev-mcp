@@ -122,14 +122,14 @@ public class JsonRpcServer {
                 ? (Map<String, ZsonValue>) m
                 : Zson.object();
 
-        ToolDefinition tool = tools.stream()
+        ToolDefinition<?> tool = tools.stream()
                 .filter(t -> t.name().equals(toolName))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown tool: " + toolName));
 
         ToolCallResult toolResult;
         try {
-            toolResult = tool.handler().apply(arguments).get();
+            toolResult = tool.execute(arguments).get();
         } catch (ExecutionException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             throw new RuntimeException(cause.getMessage(), cause);
