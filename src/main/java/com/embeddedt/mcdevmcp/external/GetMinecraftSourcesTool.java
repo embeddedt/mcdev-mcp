@@ -35,6 +35,13 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
     private static final MinecraftVersion V1_20_2 = new MinecraftVersion(1, 20, 2);
 
     public record Params(String minecraftVersion, ModLoader loader, String loaderVersion) {
+        public Params {
+            // Strip "<mcversion>-" prefix if the caller included it (e.g. "1.20.1-47.3.0" -> "47.3.0")
+            if (loaderVersion != null && loaderVersion.startsWith(minecraftVersion + "-")) {
+                loaderVersion = loaderVersion.substring(minecraftVersion.length() + 1);
+            }
+        }
+
         @Override
         public String toString() {
             var sb = new StringBuilder(minecraftVersion).append('-').append(loader.name().toLowerCase());
@@ -50,11 +57,18 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
         MinecraftVersion version = MinecraftVersion.parse(params.minecraftVersion());
 
         var loader = params.loader();
+        var loaderVersion = params.loaderVersion();
 
         // --- 2. Validate loader ---
         if (loader != ModLoader.VANILLA && loader != ModLoader.FORGE && loader != ModLoader.NEOFORGE) {
             throw new IllegalArgumentException(
                     "Unsupported loader: " + loader + ". Only VANILLA, FORGE, and NEOFORGE are accepted.");
+        }
+
+        // FORGE and NEOFORGE require a loader version
+        if (loader != ModLoader.VANILLA && (loaderVersion == null || loaderVersion.isEmpty())) {
+            throw new IllegalArgumentException(
+                    "A loader version must be specified for " + loader + " (e.g. \"47.3.0\" for Forge or \"21.1.86\" for NeoForge)");
         }
 
         // NEOFORGE: only for 1.20.2 and higher
@@ -65,7 +79,8 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
         // FORGE: only for 1.20.1 and lower
         if (loader == ModLoader.FORGE && version.compareTo(V1_20_1) > 0) {
             throw new IllegalArgumentException(
-                    "FORGE is only supported for Minecraft 1.20.1 and lower (got " + version + ")");
+                    "FORGE is only supported for Minecraft 1.20.1 and lower (got " + version
+                    + "). For 1.20.2+, use NEOFORGE.");
         }
 
         // --- 3. Prepare output path ---
@@ -86,17 +101,17 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
         switch (loader) {
             case NEOFORGE -> {
                 args.add("--neoforge");
-                args.add("net.neoforged:neoforge:" + params.loaderVersion() + ":userdev");
+                args.add("net.neoforged:neoforge:" + loaderVersion + ":userdev");
                 sourcesResultKey = "gameSourcesWithNeoForge";
             }
             case FORGE -> {
                 args.add("--add-repository");
                 args.add("https://maven.minecraftforge.net");
                 args.add("--neoforge");
-                args.add("net.minecraftforge:forge:" + version + "-" + params.loaderVersion() + ":userdev");
+                args.add("net.minecraftforge:forge:" + version + "-" + loaderVersion + ":userdev");
                 sourcesResultKey = "gameSourcesWithNeoForge";
             }
-            case VANILLA -> { // VANILLA
+            case VANILLA -> {
                 args.add("--neoform");
                 args.add("de.oceanlabs.mcp:mcp_config:" + version + "@zip");
                 sourcesResultKey = "gameSources";
