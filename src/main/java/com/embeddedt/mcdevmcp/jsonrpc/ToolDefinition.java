@@ -45,7 +45,7 @@ public record ToolDefinition<T>(
             if (targetType.isEnum() && raw instanceof String s) {
                 Class<Enum> enumClass = (Class<Enum>) targetType;
                 raw = Arrays.stream(enumClass.getEnumConstants())
-                        .filter(e -> e.toString().equals(s))
+                        .filter(e -> e.toString().equalsIgnoreCase(s))
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Unknown value: " + s + " for " + enumClass.getSimpleName()));
             }
