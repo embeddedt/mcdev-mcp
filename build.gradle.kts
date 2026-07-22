@@ -15,9 +15,10 @@ repositories {
 dependencies {
     compileOnly("org.jetbrains:annotations:26.1.0")
 
-    implementation("dev.nolij:zson:0.5.0:downgraded-17")
+    implementation("dev.nolij:zson:0.6.0-dev.5:downgraded-17")
     implementation("net.fabricmc:mapping-io:0.8.0")
     implementation("com.github.ben-manes.caffeine:caffeine:3.2.4")
+    implementation("org.jsoup:jsoup:1.18.3")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

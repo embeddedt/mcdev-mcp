@@ -4,6 +4,8 @@ import com.embeddedt.mcdevmcp.external.GetMinecraftSourcesTool;
 import com.embeddedt.mcdevmcp.jsonrpc.JsonRpcServer;
 import com.embeddedt.mcdevmcp.jsonrpc.ToolDefinition;
 import com.embeddedt.mcdevmcp.mappings.SearchMappingsTool;
+import com.embeddedt.mcdevmcp.mojira.GetMojiraIssueTool;
+import com.embeddedt.mcdevmcp.mojira.SearchMojiraTool;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -12,7 +14,9 @@ public class Main {
     private static List<ToolDefinition> buildTools() {
         return List.of(
                 GetMinecraftSourcesTool.tool(),
-                SearchMappingsTool.tool()
+                SearchMappingsTool.tool(),
+                SearchMojiraTool.tool(),
+                GetMojiraIssueTool.tool()
         );
     }
 

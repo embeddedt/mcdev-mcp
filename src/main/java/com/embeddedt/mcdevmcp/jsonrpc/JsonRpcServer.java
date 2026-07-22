@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
+import static com.embeddedt.mcdevmcp.utils.ZsonValues.map;
+import static com.embeddedt.mcdevmcp.utils.ZsonValues.str;
+
 public class JsonRpcServer {
     private final List<ToolDefinition> tools;
     private final String instructions;
@@ -48,10 +51,10 @@ public class JsonRpcServer {
         }
         Object id = idEntry.value;
 
-        String method = getString(request, "method");
+        String method = str(request, "method");
 
         try {
-            Map<String, ZsonValue> result = dispatch(method, getMap(request, "params"));
+            Map<String, ZsonValue> result = dispatch(method, map(request, "params"));
             sendResponse(writer, id, result, null);
         } catch (JsonRpcException e) {
             Map<String, ZsonValue> error = Zson.object(
@@ -107,20 +110,19 @@ public class JsonRpcServer {
         return Zson.object(Zson.entry("tools", toolsArray));
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, ZsonValue> handleToolsCall(Map<String, ZsonValue> params) throws Exception {
         if (params == null) {
             throw new IllegalArgumentException("Missing params for tools/call");
         }
-        String toolName = getString(params, "name");
+        String toolName = str(params, "name");
         if (toolName == null) {
             throw new IllegalArgumentException("Missing tool name in tools/call params");
         }
 
-        ZsonValue argsEntry = params.get("arguments");
-        Map<String, ZsonValue> arguments = (argsEntry != null && argsEntry.value instanceof Map<?, ?> m)
-                ? (Map<String, ZsonValue>) m
-                : Zson.object();
+        Map<String, ZsonValue> arguments = map(params, "arguments");
+        if (arguments == null) {
+            arguments = Zson.object();
+        }
 
         ToolDefinition<?> tool = tools.stream()
                 .filter(t -> t.name().equals(toolName))
@@ -165,19 +167,6 @@ public class JsonRpcServer {
         writer.write(json);
         writer.write("\n");
         writer.flush();
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
-    private static String getString(Map<String, ZsonValue> map, String key) {
-        ZsonValue v = map.get(key);
-        return (v != null && v.value instanceof String s) ? s : null;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, ZsonValue> getMap(Map<String, ZsonValue> map, String key) {
-        ZsonValue v = map.get(key);
-        return (v != null && v.value instanceof Map<?, ?> m) ? (Map<String, ZsonValue>) m : null;
     }
 
     // ── Exceptions ───────────────────────────────────────────────────────────

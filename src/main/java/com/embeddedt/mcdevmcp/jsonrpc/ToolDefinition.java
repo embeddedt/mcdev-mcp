@@ -1,6 +1,7 @@
 package com.embeddedt.mcdevmcp.jsonrpc;
 
 import com.embeddedt.mcdevmcp.external.ExternalToolException;
+import com.embeddedt.mcdevmcp.mcp.ToolBuilder;
 import dev.nolij.zson.ZsonValue;
 
 import java.io.PrintWriter;
@@ -8,6 +9,7 @@ import java.io.StringWriter;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Function;
@@ -37,11 +39,17 @@ public record ToolDefinition<T>(
                 raw = entry;
             }
 
+            Class<?> optionalInnerType = ToolBuilder.optionalInnerType(comp);
+            Class<?> targetType = optionalInnerType != null ? optionalInnerType : comp.getType();
+
             if (raw == null) {
+                if (optionalInnerType != null) {
+                    values[i] = Optional.empty();
+                    continue;
+                }
                 throw new IllegalArgumentException("Required argument '" + comp.getName() + "' is missing");
             }
 
-            Class<?> targetType = comp.getType();
             if (targetType.isEnum() && raw instanceof String s) {
                 Class<Enum> enumClass = (Class<Enum>) targetType;
                 raw = Arrays.stream(enumClass.getEnumConstants())
@@ -49,7 +57,7 @@ public record ToolDefinition<T>(
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Unknown value: " + s + " for " + enumClass.getSimpleName()));
             }
-            values[i] = raw;
+            values[i] = optionalInnerType != null ? Optional.of(raw) : raw;
         }
 
         Class<?>[] paramTypes = Arrays.stream(components)

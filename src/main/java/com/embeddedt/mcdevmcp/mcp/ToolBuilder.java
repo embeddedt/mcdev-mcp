@@ -6,11 +6,13 @@ import com.embeddedt.mcdevmcp.jsonrpc.ToolDefinition;
 import dev.nolij.zson.Zson;
 import dev.nolij.zson.ZsonValue;
 
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
@@ -29,8 +31,11 @@ public class ToolBuilder {
         List<Object> required = new ArrayList<>();
 
         for (RecordComponent comp : components) {
-            properties.put(comp.getName(), new ZsonValue(typeSchema(comp.getType())));
-            if (!comp.isAnnotationPresent(Optional.class)) {
+            Class<?> optionalInnerType = optionalInnerType(comp);
+            if (optionalInnerType != null) {
+                properties.put(comp.getName(), new ZsonValue(typeSchema(optionalInnerType)));
+            } else {
+                properties.put(comp.getName(), new ZsonValue(typeSchema(comp.getType())));
                 required.add(comp.getName());
             }
         }
@@ -40,6 +45,25 @@ public class ToolBuilder {
                 Zson.entry("properties", properties),
                 Zson.entry("required", required)
         );
+    }
+
+    /**
+     * If the given record component is declared as {@code Optional<X>}, returns {@code X};
+     * otherwise returns {@code null}.
+     */
+    public static Class<?> optionalInnerType(RecordComponent comp) {
+        if (comp.getType() != Optional.class) {
+            return null;
+        }
+        Type generic = comp.getGenericType();
+        if (!(generic instanceof ParameterizedType parameterized)) {
+            throw new IllegalArgumentException("Optional record component must be parameterized: " + comp.getName());
+        }
+        Type argument = parameterized.getActualTypeArguments()[0];
+        if (!(argument instanceof Class<?> clazz)) {
+            throw new IllegalArgumentException("Optional record component must have a concrete type argument: " + comp.getName());
+        }
+        return clazz;
     }
 
     /** Returns a ZSON map describing the JSON Schema type for a given Java class. */

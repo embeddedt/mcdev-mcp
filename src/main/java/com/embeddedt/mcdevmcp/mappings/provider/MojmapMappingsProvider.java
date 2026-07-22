@@ -16,6 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import static com.embeddedt.mcdevmcp.utils.ZsonValues.map;
+import static com.embeddedt.mcdevmcp.utils.ZsonValues.mapList;
+import static com.embeddedt.mcdevmcp.utils.ZsonValues.str;
+
 public class MojmapMappingsProvider extends AbstractMappingsProvider {
     public MojmapMappingsProvider() {
         super(Namespace.MOJANG_OFFICIAL, Namespace.OBFUSCATED);
@@ -37,16 +41,13 @@ public class MojmapMappingsProvider extends AbstractMappingsProvider {
     protected static InputStream openClientMappingsStream(MinecraftVersion version) throws Exception {
         String manifestJson = fetchUrl("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
         Map<String, ZsonValue> manifest = Zson.parseString(manifestJson);
-
-        @SuppressWarnings("unchecked")
-        List<Map<String, ZsonValue>> versions =
-                (List<Map<String, ZsonValue>>) manifest.get("versions").value;
+        List<Map<String, ZsonValue>> versions = mapList(manifest, "versions");
 
         String versionId = version.toString();
         String versionJsonUrl = null;
         for (Map<String, ZsonValue> v : versions) {
-            if (versionId.equals(v.get("id").value)) {
-                versionJsonUrl = (String) v.get("url").value;
+            if (versionId.equals(str(v, "id"))) {
+                versionJsonUrl = str(v, "url");
                 break;
             }
         }
@@ -57,18 +58,12 @@ public class MojmapMappingsProvider extends AbstractMappingsProvider {
         String versionJson = fetchUrl(versionJsonUrl);
         Map<String, ZsonValue> versionMeta = Zson.parseString(versionJson);
 
-        @SuppressWarnings("unchecked")
-        Map<String, ZsonValue> downloads =
-                (Map<String, ZsonValue>) versionMeta.get("downloads").value;
-
-        ZsonValue clientMappingsEntry = downloads.get("client_mappings");
-        if (clientMappingsEntry == null) {
+        Map<String, ZsonValue> downloads = map(versionMeta, "downloads");
+        Map<String, ZsonValue> clientMappings = downloads != null ? map(downloads, "client_mappings") : null;
+        if (clientMappings == null) {
             throw new IllegalArgumentException("No client_mappings download for version " + versionId);
         }
-        @SuppressWarnings("unchecked")
-        Map<String, ZsonValue> clientMappings =
-                (Map<String, ZsonValue>) clientMappingsEntry.value;
-        String mappingsUrl = (String) clientMappings.get("url").value;
+        String mappingsUrl = str(clientMappings, "url");
 
         return new BufferedInputStream(new URL(mappingsUrl).openStream());
     }
