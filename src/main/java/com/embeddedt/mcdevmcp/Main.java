@@ -6,6 +6,8 @@ import com.embeddedt.mcdevmcp.jsonrpc.ToolDefinition;
 import com.embeddedt.mcdevmcp.mappings.SearchMappingsTool;
 import com.embeddedt.mcdevmcp.mojira.GetMojiraIssueTool;
 import com.embeddedt.mcdevmcp.mojira.SearchMojiraTool;
+import com.embeddedt.mcdevmcp.primers.ReadPrimerTool;
+import com.embeddedt.mcdevmcp.primers.SearchPrimersTool;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -16,7 +18,9 @@ public class Main {
                 GetMinecraftSourcesTool.tool(),
                 SearchMappingsTool.tool(),
                 SearchMojiraTool.tool(),
-                GetMojiraIssueTool.tool()
+                GetMojiraIssueTool.tool(),
+                SearchPrimersTool.tool(),
+                ReadPrimerTool.tool()
         );
     }
 

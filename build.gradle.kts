@@ -1,3 +1,7 @@
+import java.io.File
+import java.net.URI
+import java.util.zip.ZipFile
+
 plugins {
     java
     id("com.gradleup.shadow") version "9.4.2"
@@ -50,4 +54,85 @@ tasks.shadowJar {
 
 tasks.assemble {
     dependsOn(tasks.shadowJar)
+}
+
+fun comparePrimerVersions(a: String, b: String): Int {
+    fun key(v: String): List<Int> = v.split('.', '-').map { it.toIntOrNull() ?: -1 }
+    val ka = key(a)
+    val kb = key(b)
+    for (i in 0 until maxOf(ka.size, kb.size)) {
+        val cmp = ka.getOrElse(i) { 0 }.compareTo(kb.getOrElse(i) { 0 })
+        if (cmp != 0) return cmp
+    }
+    return a.compareTo(b)
+}
+
+tasks.register("updatePrimers") {
+    group = "primers"
+    description = "Fetch migration primers from neoforged/.github at the pinned ref and bundle them into resources."
+    doLast {
+        val zipUrl = "https://github.com/neoforged/.github/archive/${rootProject.properties["primer_commit_ref"].toString()}.zip"
+        val outDir = file("src/main/resources/primers")
+        logger.lifecycle("Downloading primers from $zipUrl")
+
+        val tmpZip = File.createTempFile("neoforged-primers", ".zip")
+        tmpZip.deleteOnExit()
+        URI(zipUrl).toURL().openStream().use { input ->
+            tmpZip.outputStream().use { output -> input.copyTo(output) }
+        }
+
+        val indexByVersion = linkedMapOf<String, String>()
+        val forgeByVersion = linkedMapOf<String, String>()
+        val attribution = linkedMapOf<String, ByteArray>()
+
+        ZipFile(tmpZip).use { zip ->
+            val marker = "/primers/"
+            for (entry in zip.entries()) {
+                if (entry.isDirectory) continue
+                val idx = entry.name.indexOf(marker)
+                if (idx < 0) continue
+                val rel = entry.name.substring(idx + marker.length)
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                val slash = rel.indexOf('/')
+                if (slash < 0) {
+                    if (rel.startsWith("LICENSE", ignoreCase = true) || rel.equals("README.md", ignoreCase = true)) {
+                        attribution[rel] = bytes
+                    }
+                    continue
+                }
+                val version = rel.substring(0, slash)
+                when (rel.substring(slash + 1)) {
+                    "index.md" -> indexByVersion[version] = String(bytes, Charsets.UTF_8)
+                    "forge.md" -> forgeByVersion[version] = String(bytes, Charsets.UTF_8)
+                }
+            }
+        }
+        tmpZip.delete()
+
+        if (indexByVersion.isEmpty()) {
+            throw GradleException("No primers found in $zipUrl — did the repo layout change?")
+        }
+
+        outDir.deleteRecursively()
+        outDir.mkdirs()
+
+        val versions = indexByVersion.keys.sortedWith(::comparePrimerVersions)
+        val indexLines = mutableListOf<String>()
+        for (version in versions) {
+            val index = indexByVersion.getValue(version)
+            val forge = forgeByVersion[version]
+            val merged = if (forge != null) index.trimEnd() + "\n\n" + forge else index
+            outDir.resolve("$version.md").writeText(merged, Charsets.UTF_8)
+            val title = merged.lineSequence().firstOrNull { it.startsWith("# ") }
+                ?.removePrefix("# ")?.trim() ?: "Minecraft $version primer"
+            indexLines.add("$version\tprimers/$version.md\t$title")
+        }
+        outDir.resolve("index.tsv").writeText(indexLines.joinToString("\n") + "\n", Charsets.UTF_8)
+
+        for ((fname, bytes) in attribution) {
+            outDir.resolve(fname).writeBytes(bytes)
+        }
+
+        logger.lifecycle("Wrote ${versions.size} primers + index.tsv + ${attribution.size} attribution files to $outDir")
+    }
 }
