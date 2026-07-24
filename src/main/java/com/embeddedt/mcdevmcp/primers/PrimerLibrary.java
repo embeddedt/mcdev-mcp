@@ -95,6 +95,34 @@ public final class PrimerLibrary {
     }
 
     /**
+     * A compact display label for a primer: the version id (the value to pass to {@code read_primer})
+     * plus the version it migrates from, e.g. {@code "1.21.2 (from 1.21.1)"}. Falls back to the bare
+     * version id if the source can't be derived from the title. Used everywhere a primer is named to a
+     * user, so the id is always unambiguous without repeating boilerplate like "Mod Migration Primer".
+     */
+    public static String label(Primer primer) {
+        String source = migrationSource(primer.title());
+        return source == null ? primer.version() : primer.version() + " (from " + source + ")";
+    }
+
+    /** The "migrating from" version parsed out of a primer title like "Minecraft 1.21.1 -> 1.21.2 ...". */
+    private static String migrationSource(String title) {
+        int arrow = title.indexOf("->");
+        if (arrow < 0) {
+            return null;
+        }
+        String before = title.substring(0, arrow).strip();
+        if (before.startsWith("Minecraft ")) {
+            before = before.substring("Minecraft ".length()).strip();
+        }
+        if (before.isEmpty()) {
+            return null;
+        }
+        int lastSpace = before.lastIndexOf(' ');
+        return lastSpace >= 0 ? before.substring(lastSpace + 1) : before;
+    }
+
+    /**
      * A user-facing message listing the available primer versions, for when a requested {@code version}
      * didn't resolve to a bundled primer. Shared by the search/read tools as their "not found" guidance.
      */
@@ -106,7 +134,7 @@ public final class PrimerLibrary {
             sb.append("No primer for version \"").append(version.trim()).append("\". Available versions:\n");
         }
         for (Primer p : list()) {
-            sb.append("  ").append(p.version()).append(" — ").append(p.title()).append('\n');
+            sb.append("  ").append(label(p)).append('\n');
         }
         return sb.toString();
     }

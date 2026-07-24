@@ -63,7 +63,7 @@ public class ReadPrimerTool {
     }
 
     private static String header(PrimerLibrary.Primer primer, String detail) {
-        return "# " + primer.version() + " — " + primer.title() + " (" + detail + ")\n\n";
+        return PrimerLibrary.label(primer) + " — " + detail + "\n\n";
     }
 
     private static String numbered(List<String> lines, int start, int end) {

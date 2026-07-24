@@ -86,7 +86,7 @@ public class SearchPrimersTool {
                 shown++;
             }
             if (group.length() > 0) {
-                body.append("\n## ").append(primer.version()).append(" — ").append(primer.title()).append('\n');
+                body.append('\n').append(PrimerLibrary.label(primer)).append('\n');
                 body.append(group);
             }
         }
