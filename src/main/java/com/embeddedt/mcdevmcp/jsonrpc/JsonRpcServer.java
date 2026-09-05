@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static com.embeddedt.mcdevmcp.utils.ZsonValues.map;
 import static com.embeddedt.mcdevmcp.utils.ZsonValues.str;
@@ -26,6 +29,8 @@ public class JsonRpcServer {
         this.version = version;
     }
 
+    private final ExecutorService requestExecutor = Executors.newCachedThreadPool();
+
     public void run() throws IOException {
         var reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         var writer = new OutputStreamWriter(System.out, StandardCharsets.UTF_8);
@@ -33,12 +38,22 @@ public class JsonRpcServer {
         String line;
         while ((line = reader.readLine()) != null) {
             if (line.isBlank()) continue;
-            try {
-                Map<String, ZsonValue> request = Zson.parseString(line);
-                handleRequest(request, writer);
-            } catch (Exception e) {
-                System.err.println("Failed to handle request: " + e.getMessage());
-            }
+            final String requestLine = line;
+            requestExecutor.submit(() -> {
+                try {
+                    Map<String, ZsonValue> request = Zson.parseString(requestLine);
+                    handleRequest(request, writer);
+                } catch (Exception e) {
+                    System.err.println("Failed to handle request: " + e.getMessage());
+                }
+            });
+        }
+
+        requestExecutor.shutdown();
+        try {
+            requestExecutor.awaitTermination(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
