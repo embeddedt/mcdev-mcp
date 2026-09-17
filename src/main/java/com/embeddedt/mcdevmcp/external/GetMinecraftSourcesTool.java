@@ -112,8 +112,20 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
                 sourcesResultKey = "gameSourcesWithNeoForge";
             }
             case VANILLA -> {
-                args.add("--neoform");
-                args.add("de.oceanlabs.mcp:mcp_config:" + version + "@zip");
+                var neoFormVersion = NeoFormVersions.resolve(version.toString());
+                if (neoFormVersion.isPresent()) {
+                    // NeoForm covers 23w31a (the first snapshot after 1.20.1) onward.
+                    args.add("--neoform");
+                    args.add("net.neoforged:neoform:" + neoFormVersion.get() + "@zip");
+                } else {
+                    // Older versions have no NeoForm build; fall back to MCPConfig, whose
+                    // decompile-time libraries (e.g. net.minecraftforge:mergetool-api) only
+                    // live on the Forge maven, not NFRT's default repositories.
+                    args.add("--add-repository");
+                    args.add("https://maven.minecraftforge.net");
+                    args.add("--neoform");
+                    args.add("de.oceanlabs.mcp:mcp_config:" + version + "@zip");
+                }
                 sourcesResultKey = "gameSources";
             }
             default -> throw new IllegalArgumentException("Loader " + loader.name() + " not currently supported");
