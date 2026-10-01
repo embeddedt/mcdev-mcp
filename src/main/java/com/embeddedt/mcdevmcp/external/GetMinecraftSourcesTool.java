@@ -31,6 +31,7 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
         return "https://maven.neoforged.net/releases/";
     }
 
+    private static final MinecraftVersion V1_13 = new MinecraftVersion(1, 13, 0);
     private static final MinecraftVersion V1_20_1 = new MinecraftVersion(1, 20, 1);
     private static final MinecraftVersion V1_20_2 = new MinecraftVersion(1, 20, 2);
 
@@ -76,11 +77,15 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
             throw new IllegalArgumentException(
                     "NEOFORGE is only supported for Minecraft 1.20.2 and higher (got " + version + ")");
         }
-        // FORGE: only for 1.20.1 and lower
+        // FORGE: only for 1.13 through 1.20.1
         if (loader == ModLoader.FORGE && version.compareTo(V1_20_1) > 0) {
             throw new IllegalArgumentException(
                     "FORGE is only supported for Minecraft 1.20.1 and lower (got " + version
                     + "). For 1.20.2+, use NEOFORGE.");
+        }
+        if (loader == ModLoader.FORGE && version.compareTo(V1_13) < 0) {
+            throw new IllegalArgumentException(
+                    "FORGE is only supported for Minecraft 1.13 and higher (got " + version + ")");
         }
 
         // --- 3. Prepare output path ---
