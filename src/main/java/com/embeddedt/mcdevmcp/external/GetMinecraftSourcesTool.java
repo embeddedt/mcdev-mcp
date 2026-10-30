@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.zip.ZipFile;
@@ -89,6 +90,12 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
         }
 
         // --- 3. Prepare output path ---
+        // Trees only ever appear here through an atomic rename, so one that exists is complete.
+        Path extractedDir = Constants.SESSION_PATH.resolve(params + "-sources");
+        if (Files.isDirectory(extractedDir)) {
+            return CompletableFuture.completedFuture(extractedDir);
+        }
+
         Path sourcesJar;
         try {
             sourcesJar = Files.createTempFile("mcdev-sources-", ".jar");
@@ -138,17 +145,16 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
 
         args.add("--write-result=" + sourcesResultKey + ":" + sourcesJar);
 
-        Path extractedDir = Constants.SESSION_PATH.resolve(params + "-sources");
-
         return runAndWaitForSuccess(args).thenApply($ -> {
+            Path tmpDir = null;
             try {
-                Files.createDirectories(extractedDir);
+                tmpDir = Files.createTempDirectory(Constants.SESSION_PATH, extractedDir.getFileName() + ".tmp-");
                 try (var zip = new ZipFile(sourcesJar.toFile())) {
                     var entries = zip.entries();
                     while (entries.hasMoreElements()) {
                         var entry = entries.nextElement();
-                        Path dest = extractedDir.resolve(entry.getName()).normalize();
-                        if (!dest.startsWith(extractedDir)) {
+                        Path dest = tmpDir.resolve(entry.getName()).normalize();
+                        if (!dest.startsWith(tmpDir)) {
                             throw new IOException("Zip entry escapes extraction directory: " + entry.getName());
                         }
                         if (entry.isDirectory()) {
@@ -162,11 +168,34 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
                     }
                 }
                 Files.delete(sourcesJar);
+                try {
+                    Files.move(tmpDir, extractedDir, StandardCopyOption.ATOMIC_MOVE);
+                    tmpDir = null;
+                } catch (IOException e) {
+                    // Another call or server published the same tree first.
+                    if (!Files.isDirectory(extractedDir)) {
+                        throw e;
+                    }
+                }
                 return extractedDir;
             } catch (IOException e) {
                 throw new RuntimeException("Failed to extract sources jar", e);
+            } finally {
+                if (tmpDir != null) {
+                    deleteRecursively(tmpDir);
+                }
             }
         });
+    }
+
+    private static void deleteRecursively(Path dir) {
+        try (var stream = Files.walk(dir)) {
+            stream.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.delete(p);
+                } catch (IOException ignored) {}
+            });
+        } catch (IOException ignored) {}
     }
 
     public static ToolDefinition tool() {
