@@ -18,7 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.zip.ZipFile;
 
 public class GetMinecraftSourcesTool extends ExternalJVMTool {
-    public static final String NEOFORM_RUNTIME_VERSION = "2.0.19";
+    public static final String NEOFORM_RUNTIME_VERSION = "2.0.31";
 
     public static final GetMinecraftSourcesTool INSTANCE = new GetMinecraftSourcesTool();
 
