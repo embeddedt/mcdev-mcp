@@ -65,8 +65,14 @@ public class ModIndexSchemaTest {
         assertEquals(ModIndexTools.QUERY_DESCRIPTION, ModIndexTools.queryDescription(true));
         var paragraphs = ModIndexTools.queryDescription(false).split("\n\n");
         assertTrue(paragraphs[0].startsWith("Run a read-only GraphQL query"), paragraphs[0]);
-        assertTrue(paragraphs[1].startsWith("Running without credentials"), paragraphs[1]);
+        assertTrue(paragraphs[1].startsWith("No credentials configured"), paragraphs[1]);
         assertTrue(paragraphs[2].startsWith("Parameters:"), paragraphs[2]);
+    }
+
+    @Test
+    void descriptionFitsClaudeCodeLimit() {
+        int length = ModIndexTools.queryDescription(false).length();
+        assertTrue(length <= 4000, () -> "Description is " + length + " characters");
     }
 
     @Test

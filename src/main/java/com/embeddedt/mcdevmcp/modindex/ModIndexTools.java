@@ -26,100 +26,62 @@ public final class ModIndexTools {
     private static final int MAX_SCHEMA_DEPTH = 3;
 
     private static final String ANONYMOUS_NOTE = """
-            Running without credentials: the server allows only 1 request per minute, and a call waits for the \
-            next slot. Plan one well-targeted query, and prefer other sources for broad exploration.""";
+            No credentials configured: 1 request/minute, and calls wait for the next slot. Plan one targeted \
+            query; prefer other sources for broad exploration.""";
 
+    // Claude Code shows only the first 4000 characters of a tool description unless it was found via tool search.
     static final String QUERY_DESCRIPTION = """
-            Run a read-only GraphQL query against NeoForged's mod index: the classes, methods, fields, \
-            annotations (including mixins), cross-mod references, tags, recipes, data maps, data files, enum \
-            extensions and metadata of the mods published on CurseForge and Modrinth. Use it to see how real \
-            mods use an API: who extends a class, calls a method, mixes into a class, adds to a tag, and so on.
+            Run a read-only GraphQL query against NeoForged's index of CurseForge and Modrinth mods: classes, \
+            members, annotations (incl. mixins), cross-mod references, tags, recipes, data maps, data files, \
+            metadata. Shows how real mods use an API: who extends a class, calls a method, mixes into a class.
 
-            Parameters: `query` (GraphQL document) and optional `variables` (JSON object). The query is checked \
-            against a bundled copy of the schema before being sent; use get_mod_index_schema to look up types.
+            Parameters: `query`, optional `variables` (object). Queries are validated locally; \
+            get_mod_index_schema describes the types.
 
-            ## Structure
-            - Everything is scoped to a game version: `gameVersion(version: "1.21.1", loader: NeoForge)` \
-            (loader: NeoForge, Fabric or Forge). It returns null for versions that aren't indexed. At the time of \
-            writing: 1.20.1 Forge; 1.21.1, 26.1.2, 26.2 and 26.3 for both NeoForge and Fabric. List them with \
-            `{ gameVersions { version loader } }`.
-            - GameVersion fields: mods, modsById, class(name), classes, classDefinitions, methodDefinitions, \
-            recipes, tagEntries(registry), dataMaps(registry), dataFiles(location), enumExtensions.
-            - `Class` is a class name across all mods (inheritors; methods/fields with their references). \
-            `ClassDefinition` is one mod's concrete class (parents, annotations, methods, fields, \
-            referencedMethods/referencedFields, mod).
+            ## Basics
+            - Root: `gameVersion(version: "1.21.1", loader: NeoForge|Fabric|Forge)`, null if not indexed. \
+            Indexed: 1.20.1 Forge; 1.21.1, 26.1.2, 26.2, 26.3 NeoForge and Fabric (`{ gameVersions { version loader } }`).
+            - `Class` is a name across all mods (inheritors, methods/fields -> references). `ClassDefinition` is \
+            one mod's class (parents, annotations, methods, fields, mod).
+            - JVM internal names (`net/minecraft/world/entity/Entity`, `A$B`), method descriptors, `<init>`. \
+            Minecraft names are Mojmap on every loader and version.
+            - Private and same-mod internals are only partly indexed: a missing reference isn't proof of absence.
+            - Predicates are @oneOf (one key per object); combine with allOf/anyOf/noneOf/not/isNull. Strings: \
+            equals, isIn, startsWith, matches (regex). JSON: `pathExists: "<PostgreSQL jsonpath>"`.
+            - Top-level lists: `first` (default and max 500, so always set it), `after: endCursor`; output turns \
+            `edges { node }` into `nodes`. Nested lists take `limit` and have no cursor.
 
-            ## Names
-            - Classes use JVM internal names: `net/minecraft/world/entity/Entity`, `Outer$Inner`. Methods have \
-            a name and JVM descriptor, e.g. `(Lnet/minecraft/world/level/Level;)V`; constructors are `<init>`.
-            - Minecraft names are Mojang mappings on every loader and version (SRG and intermediary are remapped).
-            - Only API-relevant members and references are indexed (e.g. private un-annotated members and \
-            references to a mod's own private/static members are skipped), so a missing reference isn't proof \
-            of absence.
-
-            ## Filters (`where:`)
-            - Every predicate input is @oneOf: exactly one key per object. Combine conditions with \
-            `allOf: [...]`, `anyOf`, `noneOf`, `not`, or test `isNull`; these exist on every predicate type.
-            - StringPredicate: equals, isIn, startsWith, matches (regex), length.
-            - JSONPredicate: `pathExists: "<PostgreSQL SQL/JSON path>"`, e.g. \
-            `"$.value ? (@ == \\"net/minecraft/world/entity/LivingEntity\\")"`, or \
-            `extract: {path: "...", as: {string: {startsWith: "..."}}}`.
-
-            ## Pagination and output
-            - Top-level lists are connections: `first: n` (max 500, which is also the default, so always pass a \
-            small `first`), `after: <endCursor>`. Select `pageInfo { hasNextPage endCursor }` to page.
-            - The output flattens `edges { node { ... } }` into `nodes: [...]`; long output is truncated.
-            - Nested lists (methods, references, inheritors, ...) take `limit` instead.
-
-            ## Keeping queries fast
-            The server gives each request 30s, then answers "Execution timed out" with no data. Rerunning the \
-            same query won't help; change its shape. Typical costs:
-            - Under a second: `class(name)` -> `methods`/`fields` filtered by exact name -> \
-            `references(limit: up to a few hundred)`; `mods` by `modId`; `tagEntries` by `tag`.
-            - Several seconds: mixin-target searches (example below, ~10s); `inheritors` of a class with a \
-            small hierarchy; filters scoped to one mod through `mods(...) { classes(where: ...) }`.
-            - Times out on common classes (Block, Item, Entity, BlockEntity, Screen, ...): `inheritors` (the whole \
-            subclass tree is computed before `depth`/`limit` apply); `classDefinitions(where: {anyParent: ...})` \
-            across all mods; `references(order: ...)` on heavily used members (sorting reads every reference).
-            For common classes, use these instead:
-            - Direct subclasses: references to the class's constructors, `methods(where: {name: {equals: \
-            "<init>"}}) { references(limit: 300) { owner { name parents mod { name } } } }`. Every direct \
-            subclass calls one via super(...); owners that merely instantiate the class lack it in `parents`. \
-            References within a single mod are only partly indexed, so for a mod's own class hierarchy use the \
-            mod-scoped form.
-            - Within specific mods: `mods(first: 1, where: {modId: {equals: "create"}}) { edges { node { \
-            classes(limit: 50, where: {anyParent: {equals: "net/minecraft/world/level/block/Block"}}) { name } } } }`.
-            - Nested lists have no cursor: raise `limit` rather than paging.
-            Keep at most one search of several seconds per request; use aliases to batch only sub-second lookups.
-
-            Rate limited: about 1 request/minute anonymously, about 50 per 5 minutes with credentials. Each \
-            result ends with the remaining budget.
+            ## Speed
+            Requests time out after 30s with no data. Rerunning won't help; reshape the query.
+            - Fast: `class(name)` -> methods/fields by exact name -> `references(limit: 300)`; mods by modId; \
+            tagEntries by tag.
+            - ~10s: mixin-target search; inheritors of a small hierarchy; one mod's `classes(where: ...)`.
+            - Times out for common classes (Block, Item, Entity, ...): `inheritors` (whole tree is built before \
+            depth/limit apply), global `anyParent`, `references(order: ...)`. For their direct subclasses, use \
+            references to their `<init>` (example 3); owners lacking the class in `parents` merely instantiate it.
+            - One slow search per request; use aliases to batch fast lookups only.
+            Rate limit: ~1/min anonymous, ~50 per 5 min with credentials; results show what's left.
 
             ## Examples
-            Mixins targeting a class, with their injectors (string-form targets live in `$.targets`):
-            { gameVersion(version: "1.21.1", loader: NeoForge) { classDefinitions(first: 20, where: \
-            {anyAnnotation: {allOf: [{type: {equals: "org/spongepowered/asm/mixin/Mixin"}}, {value: {pathExists: \
-            "$.value ? (@ == \\"net/minecraft/world/level/block/BaseFireBlock\\")"}}]}}) { pageInfo { hasNextPage \
-            endCursor } edges { node { name mod { name modIds } methods(limit: 20) { name annotations { type \
-            value } } } } } } }
-
-            Callers of a method:
-            { gameVersion(version: "1.20.1", loader: Forge) { class(name: \
-            "net/minecraft/world/level/block/BaseFireBlock") { methods(where: {name: {equals: "canBePlacedAt"}}) \
-            { descriptor references(limit: 20) { referenceCount owner { name mod { name } } } } } } }
-
-            Subclasses of a class with a small hierarchy (for common classes, see "Keeping queries fast"):
-            { gameVersion(version: "1.21.1", loader: Fabric) { class(name: \
-            "net/minecraft/world/level/block/BaseFireBlock") { inheritors(limit: 20, where: {depth: {equals: 1}}) \
-            { name definitions { mod { name } } } } } }
-
-            Tag contributors:
-            { gameVersion(version: "1.21.1", loader: NeoForge) { tagEntries(registry: "minecraft:item", where: \
-            {tag: {equals: "c:ingots"}}, first: 50) { edges { node { entry mod { name } } } } } }
-
-            A mod by mod ID, with its metadata file as JSON:
-            { gameVersion(version: "1.21.1", loader: Fabric) { mods(first: 5, where: {modId: {equals: "sodium"}}) \
-            { edges { node { id name version modIds curseforgeProjectId modrinthProjectId metadata } } } } }
+            1. Mixins targeting a class (string targets: `$.targets`):
+            { gameVersion(version: "1.21.1", loader: NeoForge) { classDefinitions(first: 20, where: {anyAnnotation: \
+            {allOf: [{type: {equals: "org/spongepowered/asm/mixin/Mixin"}}, {value: {pathExists: \
+            "$.value ? (@ == \\"net/minecraft/world/level/block/BaseFireBlock\\")"}}]}}) { edges { node { name mod { \
+            name } methods(limit: 20) { name annotations { type value } } } } } } }
+            2. Callers of a method:
+            { gameVersion(version: "1.20.1", loader: Forge) { class(name: "net/minecraft/world/level/Level") { \
+            methods(where: {name: {equals: "getBlockState"}}) { descriptor references(limit: 50) { owner { name \
+            mod { name } } } } } } }
+            3. Direct subclasses of a common class:
+            { gameVersion(version: "1.20.1", loader: Forge) { class(name: "net/minecraft/world/level/block/Block") \
+            { methods(where: {name: {equals: "<init>"}}) { references(limit: 300) { owner { name parents } } } } } }
+            4. Subclasses within one mod:
+            { gameVersion(version: "1.21.1", loader: NeoForge) { mods(first: 1, where: {modId: {equals: "create"}}) \
+            { edges { node { classes(limit: 50, where: {anyParent: {equals: "net/minecraft/world/level/block/Block"}}) \
+            { name } } } } } }
+            5. Tag contributors:
+            { gameVersion(version: "1.21.1", loader: NeoForge) { tagEntries(registry: "minecraft:item", first: 50, \
+            where: {tag: {equals: "c:ingots"}}) { edges { node { entry mod { name } } } } } }
             """;
 
     private static final String SCHEMA_DESCRIPTION = """
