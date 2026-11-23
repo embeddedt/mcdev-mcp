@@ -61,6 +61,15 @@ public class ModIndexSchemaTest {
     }
 
     @Test
+    void anonymousNoteFollowsFirstParagraph() {
+        assertEquals(ModIndexTools.QUERY_DESCRIPTION, ModIndexTools.queryDescription(true));
+        var paragraphs = ModIndexTools.queryDescription(false).split("\n\n");
+        assertTrue(paragraphs[0].startsWith("Run a read-only GraphQL query"), paragraphs[0]);
+        assertTrue(paragraphs[1].startsWith("Running without credentials"), paragraphs[1]);
+        assertTrue(paragraphs[2].startsWith("Parameters:"), paragraphs[2]);
+    }
+
+    @Test
     void reportsSyntaxErrors() {
         var problems = ModIndexSchema.validate("{ gameVersions { version ");
         assertEquals(1, problems.size(), problems::toString);

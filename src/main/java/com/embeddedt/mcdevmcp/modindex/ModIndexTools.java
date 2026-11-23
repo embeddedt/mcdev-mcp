@@ -25,6 +25,10 @@ public final class ModIndexTools {
     private static final int DEFAULT_SCHEMA_DEPTH = 1;
     private static final int MAX_SCHEMA_DEPTH = 3;
 
+    private static final String ANONYMOUS_NOTE = """
+            Running without credentials: the server allows only 1 request per minute, and a call waits for the \
+            next slot. Plan one well-targeted query, and prefer other sources for broad exploration.""";
+
     static final String QUERY_DESCRIPTION = """
             Run a read-only GraphQL query against NeoForged's mod index: the classes, methods, fields, \
             annotations (including mixins), cross-mod references, tags, recipes, data maps, data files, enum \
@@ -139,8 +143,19 @@ public final class ModIndexTools {
 
     public record SchemaParams(Optional<String> types, Optional<Integer> depth) {}
 
+    static String queryDescription(boolean hasCredentials) {
+        if (hasCredentials) return QUERY_DESCRIPTION;
+        int firstParagraphEnd = QUERY_DESCRIPTION.indexOf("\n\n");
+        return QUERY_DESCRIPTION.substring(0, firstParagraphEnd) + "\n\n" + ANONYMOUS_NOTE
+                + QUERY_DESCRIPTION.substring(firstParagraphEnd);
+    }
+
     public static ToolDefinition<QueryParams> queryTool() {
-        return ToolBuilder.tool("query_mod_index", QUERY_DESCRIPTION, QueryParams.class, params -> {
+        // Reading the variable here rather than through ModIndexClient keeps that class (and its HttpClient)
+        // unloaded until the first query.
+        String auth = System.getenv(ModIndexClient.AUTH_ENV);
+        String description = queryDescription(auth != null && !auth.isBlank());
+        return ToolBuilder.tool("query_mod_index", description, QueryParams.class, params -> {
             try {
                 return CompletableFuture.completedFuture(query(params));
             } catch (ModIndexException e) {
