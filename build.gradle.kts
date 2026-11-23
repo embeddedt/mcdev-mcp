@@ -23,6 +23,7 @@ dependencies {
     implementation("net.fabricmc:mapping-io:0.8.0")
     implementation("com.github.ben-manes.caffeine:caffeine:3.2.4")
     implementation("org.jsoup:jsoup:1.18.3")
+    implementation("com.graphql-java:graphql-java:26.2")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
