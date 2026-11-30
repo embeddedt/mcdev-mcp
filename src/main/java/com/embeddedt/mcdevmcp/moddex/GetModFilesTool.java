@@ -174,28 +174,41 @@ public final class GetModFilesTool {
      */
     private static String coordinate(Map<String, ZsonValue> file, Platform platform,
                                      List<Map<String, ZsonValue>> listings) {
-        String fileUrl = Optional.ofNullable(str(file, "download_url")).orElse(str(file, "platform_url"));
-        Map<String, ZsonValue> listing = null;
-        if (fileUrl != null) {
-            listing = listings.stream()
-                    .filter(l -> str(l, "url") != null && fileUrl.startsWith(str(l, "url") + "/"))
-                    .findFirst().orElse(null);
+        Map<String, ZsonValue> listing = matchListing(str(file, "platform_url"), listings);
+        if (listing == null) {
+            listing = matchListing(str(file, "download_url"), listings);
         }
         if (listing == null && listings.size() == 1) {
             listing = listings.getFirst();
         }
         if (listing == null) return null;
 
-        String projectId = str(listing, "platform_id");
+        String projectId = idStr(listing, "platform_id");
         if (platform == Platform.CURSEFORGE) {
-            String fileId = str(file, "curseforge_file_id");
+            String fileId = idStr(file, "curseforge_file_id");
             if (projectId == null || fileId == null) return null;
             String url = str(listing, "url");
             String slug = url == null ? "mod" : url.substring(url.lastIndexOf('/') + 1);
+            if (slug.isEmpty()) slug = "mod";
             return "curse.maven:" + slug + "-" + projectId + ":" + fileId;
         }
-        String versionId = str(file, "modrinth_version_id");
+        String versionId = idStr(file, "modrinth_version_id");
         if (projectId == null || versionId == null) return null;
         return "maven.modrinth:" + projectId + ":" + versionId;
+    }
+
+    private static Map<String, ZsonValue> matchListing(String url, List<Map<String, ZsonValue>> listings) {
+        if (url == null) return null;
+        return listings.stream()
+                .filter(l -> str(l, "url") != null && url.startsWith(str(l, "url") + "/"))
+                .findFirst().orElse(null);
+    }
+
+    private static String idStr(Map<String, ZsonValue> obj, String field) {
+        ZsonValue v = obj.get(field);
+        if (v == null || v.value == null) return null;
+        if (v.value instanceof String s) return s;
+        if (v.value instanceof Number n) return Long.toString(n.longValue());
+        return null;
     }
 }
