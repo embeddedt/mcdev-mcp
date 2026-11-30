@@ -5,6 +5,9 @@ import com.embeddedt.mcdevmcp.jsonrpc.JsonRpcServer;
 import com.embeddedt.mcdevmcp.jsonrpc.ToolDefinition;
 import com.embeddedt.mcdevmcp.mappings.SearchMappingsTool;
 import com.embeddedt.mcdevmcp.modindex.ModIndexTools;
+import com.embeddedt.mcdevmcp.moddex.GetModFilesTool;
+import com.embeddedt.mcdevmcp.moddex.GetModProjectInfoTool;
+import com.embeddedt.mcdevmcp.moddex.SearchModsTool;
 import com.embeddedt.mcdevmcp.mojira.GetMojiraIssueTool;
 import com.embeddedt.mcdevmcp.mojira.SearchMojiraTool;
 import com.embeddedt.mcdevmcp.primers.ReadPrimerTool;
@@ -23,7 +26,10 @@ public class Main {
                 SearchPrimersTool.tool(),
                 ReadPrimerTool.tool(),
                 ModIndexTools.queryTool(),
-                ModIndexTools.schemaTool()
+                ModIndexTools.schemaTool(),
+                SearchModsTool.tool(),
+                GetModProjectInfoTool.tool(),
+                GetModFilesTool.tool()
         );
     }
 

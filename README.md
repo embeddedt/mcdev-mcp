@@ -40,6 +40,7 @@ The MCP server assumes that `java` is available on the PATH and can be used to r
 - [ZSON](https://github.com/Nolij/ZSON) for JSON parsing and serialization
 - [WhatAmIForgingUp](https://github.com/neoforged/WhatAmIForgingUp) for the mod index and its GraphQL schema (MIT)
 - [graphql-java](https://github.com/graphql-java/graphql-java) for parsing and validating mod index queries
+- [ModDex](https://moddex.gg) for mod search and project details (`search_mods`, `get_mod_project_info`, `get_mod_files`), through its [public API](https://moddex.gg/api/docs)
 
 ## License
 
