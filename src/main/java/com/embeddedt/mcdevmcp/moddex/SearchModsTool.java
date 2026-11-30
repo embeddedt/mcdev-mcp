@@ -22,7 +22,8 @@ public final class SearchModsTool {
             Search the ModDex catalog of CurseForge and Modrinth mods. Useful for finding mods that already do \
             something, libraries to depend on, or a known mod's project pages.
 
-            Parameters (all optional): `query` (full-text, 3-200 characters), `minecraftVersion` (exact, e.g. \
+            Parameters (all optional): `query` (full-text, 3-200 characters), `type` (`mod` by default, or \
+            `modpack` to search modpacks instead), `minecraftVersion` (exact, e.g. \
             "1.21.1"), `loader`, `environment`, `hasSource` (only mods that link their source code), `sort`, \
             `limit` (default 10, max 20) and `page`.
 
@@ -80,6 +81,7 @@ public final class SearchModsTool {
 
     public record Params(
             Optional<String> query,
+            Optional<ProjectType> type,
             Optional<String> minecraftVersion,
             Optional<Loader> loader,
             Optional<Environment> environment,
@@ -110,7 +112,9 @@ public final class SearchModsTool {
         }
 
         Map<String, String> args = new LinkedHashMap<>();
-        args.put("type", "mod");
+        ProjectType type = params.type().orElse(ProjectType.MOD);
+        String nouns = type + "s";
+        args.put("type", type.toString());
         query.ifPresent(q -> args.put("q", q));
         params.minecraftVersion().map(String::strip).ifPresent(v -> args.put("minecraft_versions", v));
         params.loader().ifPresent(l -> args.put("loaders", l.toString()));
@@ -127,7 +131,7 @@ public final class SearchModsTool {
 
         List<Map<String, ZsonValue>> projects = mapList(response, "data");
         if (projects.isEmpty()) {
-            return page > 1 ? "No more matching mods." : "No matching mods found.";
+            return page > 1 ? "No more matching " + nouns + "." : "No matching " + nouns + " found.";
         }
 
         StringBuilder sb = new StringBuilder(ModDexFormat.UNTRUSTED_NOTE).append("\n\n");
@@ -136,7 +140,7 @@ public final class SearchModsTool {
             long total = number(meta, "total");
             long first = (long) (page - 1) * limit + 1;
             sb.append("Showing ").append(first).append('-').append(first + projects.size() - 1)
-                    .append(" of ").append(total).append(" matching mods.\n\n");
+                    .append(" of ").append(total).append(" matching ").append(nouns).append(".\n\n");
         }
         for (Map<String, ZsonValue> project : projects) {
             appendProject(sb, project, params.minecraftVersion().isEmpty());

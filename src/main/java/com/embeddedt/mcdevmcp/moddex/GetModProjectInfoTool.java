@@ -27,12 +27,18 @@ public final class GetModProjectInfoTool {
 
             Parameters: `platform` (curseforge or modrinth) and `project` (that platform's project ID or slug, \
             e.g. the IDs search_mods prints, or the slug in a mod page URL). Set `includeDescription` for the \
-            description as well; it can be several thousand characters.
+            description as well; it can be several thousand characters. `type` is `mod` (default) or \
+            `modpack`; a project of the other type is not found.
             """;
 
     private static final int MAX_DESCRIPTION_CHARS = 8_000;
 
-    public record Params(Platform platform, String project, Optional<Boolean> includeDescription) {}
+    public record Params(
+            Platform platform,
+            String project,
+            Optional<ProjectType> type,
+            Optional<Boolean> includeDescription
+    ) {}
 
     private GetModProjectInfoTool() {}
 
@@ -48,7 +54,8 @@ public final class GetModProjectInfoTool {
 
     private static String describe(Params params) {
         boolean includeDescription = params.includeDescription().orElse(false);
-        Map<String, ZsonValue> data = ModDexClient.lookupMod(params.platform(), params.project(), includeDescription);
+        Map<String, ZsonValue> data = ModDexClient.lookupProject(params.platform(), params.project(),
+                params.type().orElse(ProjectType.MOD), includeDescription);
 
         StringBuilder sb = new StringBuilder(ModDexFormat.UNTRUSTED_NOTE).append("\n\n");
         sb.append(ModDexFormat.header(data));

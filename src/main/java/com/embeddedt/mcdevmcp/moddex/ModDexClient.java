@@ -51,12 +51,13 @@ final class ModDexClient {
     }
 
     /** The full project for a CurseForge or Modrinth project ID or slug. */
-    static Map<String, ZsonValue> lookupMod(Platform platform, String project, boolean includeDescription) {
+    static Map<String, ZsonValue> lookupProject(Platform platform, String project, ProjectType type,
+                                                boolean includeDescription) {
         String value = project.strip();
         if (value.isEmpty()) {
             throw new ModDexException("`project` must not be empty.");
         }
-        String path = "/lookup/" + platform + "/" + urlEncode(value) + "?type=mod"
+        String path = "/lookup/" + platform + "/" + urlEncode(value) + "?type=" + type
                 + (includeDescription ? "&include=description" : "");
         Map<String, ZsonValue> data = map(getNow(path), "data");
         if (data == null) {

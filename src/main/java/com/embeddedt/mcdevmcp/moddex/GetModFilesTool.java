@@ -76,7 +76,7 @@ public final class GetModFilesTool {
         int page = Math.max(1, params.page().orElse(1));
         Platform platform = params.platform();
 
-        Map<String, ZsonValue> project = ModDexClient.lookupMod(platform, params.project(), false);
+        Map<String, ZsonValue> project = ModDexClient.lookupProject(platform, params.project(), ProjectType.MOD, false);
 
         Map<String, String> args = new LinkedHashMap<>();
         args.put("platform", platform.toString());
