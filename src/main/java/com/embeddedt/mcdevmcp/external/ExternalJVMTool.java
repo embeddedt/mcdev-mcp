@@ -14,6 +14,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +22,10 @@ import java.util.concurrent.CompletableFuture;
 
 public abstract class ExternalJVMTool {
     private static final Path TOOLS_CACHE = Constants.CACHE_PATH.resolve("tools");
-    private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
 
     public record Artifact(String group, String name, String version, String classifier) {
         public Artifact(String group, String name, String version) {
@@ -60,7 +64,11 @@ public abstract class ExternalJVMTool {
                 Path tmp = Files.createTempFile(localPath.getParent(), jarName + ".", ".tmp");
                 try {
                     HttpRequest request = HttpRequest.newBuilder(URI.create(url)).GET().build();
-                    try (InputStream in = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream()).body()) {
+                    HttpResponse<InputStream> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                    try (InputStream in = response.body()) {
+                        if (response.statusCode() != 200) {
+                            throw new IOException("HTTP " + response.statusCode() + " downloading " + url);
+                        }
                         Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
                     }
                     try {
@@ -68,13 +76,13 @@ public abstract class ExternalJVMTool {
                     } catch (AtomicMoveNotSupportedException e) {
                         Files.move(tmp, localPath, StandardCopyOption.REPLACE_EXISTING);
                     }
-                } catch (IOException e) {
-                    Files.deleteIfExists(tmp);
-                    throw e;
                 } catch (InterruptedException e) {
-                    Files.deleteIfExists(tmp);
                     Thread.currentThread().interrupt();
                     throw new RuntimeException("Interrupted while downloading " + url, e);
+                } finally {
+                    try {
+                        Files.deleteIfExists(tmp);
+                    } catch (IOException ignored) {}
                 }
             } catch (IOException e) {
                 throw new RuntimeException("Failed to download tool artifact from " + url, e);

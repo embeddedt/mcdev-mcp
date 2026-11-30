@@ -8,6 +8,7 @@ import com.embeddedt.mcdevmcp.mcp.ToolBuilder;
 import com.embeddedt.mcdevmcp.utils.MinecraftVersion;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -96,13 +97,6 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
             return CompletableFuture.completedFuture(extractedDir);
         }
 
-        Path sourcesJar;
-        try {
-            sourcesJar = Files.createTempFile("mcdev-sources-", ".jar");
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to create temporary sources jar", e);
-        }
-
         // --- 4. Build neoform-runtime arguments ---
         List<String> args = new ArrayList<>();
         args.add("run");
@@ -143,9 +137,26 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
             default -> throw new IllegalArgumentException("Loader " + loader.name() + " not currently supported");
         }
 
+        Path sourcesJar;
+        try {
+            sourcesJar = Files.createTempFile("mcdev-sources-", ".jar");
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to create temporary sources jar", e);
+        }
+
         args.add("--write-result=" + sourcesResultKey + ":" + sourcesJar);
 
-        return runAndWaitForSuccess(args).thenApply($ -> {
+        CompletableFuture<ExternalJVMTool.ToolResult> runFuture;
+        try {
+            runFuture = runAndWaitForSuccess(args);
+        } catch (Throwable t) {
+            try {
+                Files.deleteIfExists(sourcesJar);
+            } catch (IOException ignored) {}
+            throw t;
+        }
+
+        return runFuture.thenApply($ -> {
             Path tmpDir = null;
             try {
                 tmpDir = Files.createTempDirectory(Constants.SESSION_PATH, extractedDir.getFileName() + ".tmp-");
@@ -167,10 +178,18 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
                         }
                     }
                 }
-                Files.delete(sourcesJar);
                 try {
                     Files.move(tmpDir, extractedDir, StandardCopyOption.ATOMIC_MOVE);
                     tmpDir = null;
+                } catch (AtomicMoveNotSupportedException e) {
+                    try {
+                        Files.move(tmpDir, extractedDir);
+                        tmpDir = null;
+                    } catch (IOException e2) {
+                        if (!Files.isDirectory(extractedDir)) {
+                            throw e2;
+                        }
+                    }
                 } catch (IOException e) {
                     // Another call or server published the same tree first.
                     if (!Files.isDirectory(extractedDir)) {
@@ -185,6 +204,10 @@ public class GetMinecraftSourcesTool extends ExternalJVMTool {
                     deleteRecursively(tmpDir);
                 }
             }
+        }).whenComplete(($, err) -> {
+            try {
+                Files.deleteIfExists(sourcesJar);
+            } catch (IOException ignored) {}
         });
     }
 

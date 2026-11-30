@@ -52,8 +52,7 @@ public record MinecraftVersion(int major, int minor, int patch) implements Compa
      */
     @Override
     public String toString() {
-        // ≥ 26 two-component inputs arrive with patch == 0; keep them short.
-        if (major >= 26 && patch == 0) {
+        if (patch == 0) {
             return major + "." + minor;
         }
         return major + "." + minor + "." + patch;

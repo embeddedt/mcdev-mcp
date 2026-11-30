@@ -60,7 +60,14 @@ public class SearchMappingsTool {
         }
     }
 
-    private static final ExecutorService SEARCH_POOL = new ThreadPoolExecutor(0, Runtime.getRuntime().availableProcessors(), 10, TimeUnit.SECONDS, new LinkedBlockingDeque<>());
+    private static final ExecutorService SEARCH_POOL = createSearchPool();
+
+    private static ExecutorService createSearchPool() {
+        int threads = Runtime.getRuntime().availableProcessors();
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(threads, threads, 10, TimeUnit.SECONDS, new LinkedBlockingDeque<>());
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
     private sealed interface Mappable permits MappableClass, MappableMember {
         static Mappable fromElement(MappingTreeView.ElementMappingView el, boolean reverse) {
@@ -109,29 +116,68 @@ public class SearchMappingsTool {
             var query = new MappingsQuery(params.query, params.exact);
             // Find all entries in the source namespace
             var entries = searchMappings(mappings, query, firstStep.reversed());
-            if (entries.size() > 15) {
-                entries = entries.subList(0, 15);
-            }
             StringBuilder sb = new StringBuilder();
+            StringBuilder unmapped = new StringBuilder();
+            int translatedCount = 0;
+            int unmappedCount = 0;
             // Now generate a full chain of names for each of them by doing lookups in each provider
             for (var result : entries) {
                 var entry = result.mappable();
                 var originalEntry = entry;
+                boolean sourceValid = switch (entry) {
+                    case MappableClass mc -> mc.name() != null;
+                    case MappableMember mm -> mm.owner() != null && mm.name() != null;
+                };
+                if (!sourceValid) {
+                    continue;
+                }
                 for (var link : chain) {
                     int srcNs = link.reversed() ? 0 : -1;
+                    MappingTreeView.ElementMappingView mapped;
                     if (entry instanceof MappableClass mc) {
-                        entry = Mappable.fromElement(link.tree().getClass(mc.name(), srcNs), !link.reversed());
+                        mapped = link.tree().getClass(mc.name(), srcNs);
                     } else if (entry instanceof MappableMember mm) {
                         if (mm.isField()) {
-                            entry = Mappable.fromElement(link.tree().getField(mm.owner(), mm.name(), mm.desc(), srcNs), !link.reversed());
+                            mapped = link.tree().getField(mm.owner(), mm.name(), mm.desc(), srcNs);
+                            if (mapped == null && mm.desc() != null) {
+                                // Descriptorless formats (e.g. SRG/TSRG) have null field descriptors.
+                                var fallback = link.tree().getField(mm.owner(), mm.name(), null, srcNs);
+                                if (fallback != null && fallback.getDesc(srcNs) == null) {
+                                    mapped = fallback;
+                                }
+                            }
                         } else {
-                            entry = Mappable.fromElement(link.tree().getMethod(mm.owner(), mm.name(), mm.desc(), srcNs), !link.reversed());
+                            mapped = link.tree().getMethod(mm.owner(), mm.name(), mm.desc(), srcNs);
                         }
                     } else {
                         throw new IllegalArgumentException("Unexpected type");
                     }
+                    if (mapped == null) {
+                        entry = null;
+                        break;
+                    }
+                    entry = Mappable.fromElement(mapped, !link.reversed());
+                    boolean targetValid = switch (entry) {
+                        case MappableClass mc -> mc.name() != null;
+                        case MappableMember mm -> mm.owner() != null && mm.name() != null;
+                    };
+                    if (!targetValid) {
+                        entry = null;
+                        break;
+                    }
                 }
-                sb.append(originalEntry).append(" -> ").append(entry).append('\n');
+                if (entry != null) {
+                    sb.append(originalEntry).append(" -> ").append(entry).append('\n');
+                    if (++translatedCount >= 15) {
+                        break;
+                    }
+                } else if (unmappedCount < 15) {
+                    unmapped.append(originalEntry).append(" -> (unmapped in ").append(params.target).append(")\n");
+                    unmappedCount++;
+                }
+            }
+            if (translatedCount == 0 && unmappedCount > 0) {
+                return CompletableFuture.completedFuture(ToolCallResult.text(unmapped.toString()));
             }
             return CompletableFuture.completedFuture(ToolCallResult.text(sb.toString()));
         });
@@ -208,8 +254,11 @@ public class SearchMappingsTool {
                     candidates.add(new SearchResult(Mappable.fromElement(el, reverse), 0f));
                 }
             } else {
-                int distance = levenshtein(candidateName, query.rawQuery);
                 int longestLen = Math.max(candidateName.length(), query.rawQuery().length());
+                if (longestLen == 0 || 2L * Math.abs(candidateName.length() - query.rawQuery().length()) >= longestLen) {
+                    continue;
+                }
+                int distance = levenshtein(candidateName, query.rawQuery);
                 float differenceScore = (float)distance / longestLen;
                 if (differenceScore < 0.5f) {
                     candidates.add(new SearchResult(Mappable.fromElement(el, reverse), differenceScore));
@@ -229,23 +278,28 @@ public class SearchMappingsTool {
     private static int levenshtein(String s1, String s2) {
         int len1 = s1.length();
         int len2 = s2.length();
+        if (len1 < len2) {
+            return levenshtein(s2, s1);
+        }
 
-        int[][] dp = new int[len1 + 1][len2 + 1];
+        int[] prev = new int[len2 + 1];
+        for (int j = 0; j <= len2; j++) {
+            prev[j] = j;
+        }
 
-        for (int i = 0; i <= len1; i++) {
-            for (int j = 0; j <= len2; j++) {
-                if (i == 0) {
-                    dp[i][j] = j;
-                } else if (j == 0) {
-                    dp[i][j] = i;
-                } else {
-                    dp[i][j] = Math.min(dp[i - 1][j - 1] + (s1.charAt(i - 1) == s2.charAt(j - 1) ? 0 : 1),
-                            Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1));
-                }
+        for (int i = 1; i <= len1; i++) {
+            int diag = prev[0];
+            prev[0] = i;
+            char c1 = s1.charAt(i - 1);
+            for (int j = 1; j <= len2; j++) {
+                int up = prev[j];
+                int cost = c1 == s2.charAt(j - 1) ? 0 : 1;
+                prev[j] = Math.min(diag + cost, Math.min(up + 1, prev[j - 1] + 1));
+                diag = up;
             }
         }
 
-        return dp[len1][len2];
+        return prev[len2];
     }
 
     public record ResolvedStep(MappingTreeView tree, boolean reversed) {}

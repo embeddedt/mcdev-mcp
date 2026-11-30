@@ -63,11 +63,20 @@ public class SrgMappingsProvider extends AbstractMappingsProvider {
         }
 
         ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new URL(zipUrl).openStream()));
-        ZipEntry ze;
-        while ((ze = zis.getNextEntry()) != null) {
-            if (!ze.isDirectory() && ze.getName().endsWith(entryName)) {
-                return new SrgResult(zis, tsrg);
+        try {
+            ZipEntry ze;
+            while ((ze = zis.getNextEntry()) != null) {
+                if (!ze.isDirectory() && ze.getName().endsWith(entryName)) {
+                    return new SrgResult(zis, tsrg);
+                }
             }
+        } catch (Throwable t) {
+            try {
+                zis.close();
+            } catch (Throwable suppressed) {
+                t.addSuppressed(suppressed);
+            }
+            throw t;
         }
         zis.close();
         throw new FileNotFoundException(entryName + " not found in " + zipUrl);
