@@ -56,6 +56,24 @@ public record ToolDefinition<T>(
                         .filter(e -> e.toString().equalsIgnoreCase(s))
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Unknown value: " + s + " for " + enumClass.getSimpleName()));
+            } else if (raw instanceof Number n) {
+                if (targetType == Integer.class || targetType == int.class) {
+                    if (!(n instanceof Integer)) {
+                        double d = n.doubleValue();
+                        raw = d >= Integer.MAX_VALUE ? Integer.MAX_VALUE
+                                : (d <= Integer.MIN_VALUE ? Integer.MIN_VALUE : n.intValue());
+                    }
+                } else if (targetType == Long.class || targetType == long.class) {
+                    raw = n.longValue();
+                } else if (targetType == Double.class || targetType == double.class) {
+                    raw = n.doubleValue();
+                } else if (targetType == Float.class || targetType == float.class) {
+                    raw = n.floatValue();
+                } else if (targetType == Short.class || targetType == short.class) {
+                    raw = n.shortValue();
+                } else if (targetType == Byte.class || targetType == byte.class) {
+                    raw = n.byteValue();
+                }
             }
             values[i] = optionalInnerType != null ? Optional.of(raw) : raw;
         }
